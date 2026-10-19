@@ -141,10 +141,10 @@ Write these down before you build anything:
 1. `purchases_wide` holds every column of the `purchase_details` view, for
    1,000,000 purchases. Will its file be **smaller, about the same, or larger**
    than the whole normalized `noidx_1m.duckdb` (all eight tables)? By roughly
-   how much?
+   how much? I think it will be smaller since it's supposed to be normalized.
 2. Which will answer Q09 (revenue by state) faster: the normalized tables with
-   two joins, or the wide table with none?
-3. A customer moves to a new zipcode. How many rows change in each design?
+   two joins, or the wide table with none? I believe the wide table without join, because joining is an expensive operation.
+3. A customer moves to a new zipcode. How many rows change in each design? Only two in the zipcodes table.
 
 ### B2. Build the wide table
 
@@ -199,6 +199,46 @@ Check that both return the same 51 rows before you compare times.
 Is the wide table worth it here? Answer for two different uses: the **live
 store application** that records purchases, and a **nightly analytics copy**
 that only answers reports.
+
+ANSWER
+```bash
+
+wide_1m D CHECKPOINT;
+┌─────────┐
+│ Success │
+│ boolean │
+└─────────┘
+  0 rows 
+wide_1m D CALL pragma_database_size();
+┌───────────────┬───────────────┬────────────┬──────────────┬─────────────┬─────────────┬──────────┬──────────────┬──────────────┐
+│ database_name │ database_size │ block_size │ total_blocks │ used_blocks │ free_blocks │ wal_size │ memory_usage │ memory_limit │
+│    varchar    │    varchar    │   int64    │    int64     │    int64    │    int64    │ varchar  │   varchar    │   varchar    │
+├───────────────┼───────────────┼────────────┼──────────────┼─────────────┼─────────────┼──────────┼──────────────┼──────────────┤
+│ src           │ 13.2 MiB      │     262144 │           53 │          53 │           0 │ 0 bytes  │ 39.5 MiB     │ 6.2 GiB      │
+│ wide_1m       │ 27.2 MiB      │     262144 │          109 │         109 │           0 │ 0 bytes  │ 39.5 MiB     │ 6.2 GiB      │
+└───────────────┴───────────────┴────────────┴──────────────┴─────────────┴─────────────┴──────────┴──────────────┴──────────────┘
+```
+
+```bash
+┌───────────────┬─────────────┐
+│  column_name  │ compression │
+│    varchar    │   varchar   │
+├───────────────┼─────────────┤
+│ address       │ FSST        │
+│ amount        │ BitPacking  │
+│ card_type     │ Dictionary  │
+│ customer_id   │ BitPacking  │
+│ customer_name │ Dictionary  │
+│ department    │ Dictionary  │
+│ email         │ FSST        │
+│ product_name  │ Dictionary  │
+│ purchase_date │ BitPacking  │
+│ purchase_id   │ BitPacking  │
+│ state_code    │ Dictionary  │
+│ zipcode       │ Dictionary  │
+└───────────────┴─────────────┘
+  12 rows           2 columns
+```
 
 ## Your artifact
 

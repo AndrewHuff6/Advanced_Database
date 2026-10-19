@@ -43,6 +43,16 @@ duckdb -readonly idx_10k.duckdb
 > `Could not set lock on file`, close the other shell, or open both
 > read-only. [§8](../08_concurrency/) is about exactly this.
 
+ANSWER
+```bash
+┌───────────┬───────────────┐
+│ purchases │    revenue    │
+│   int64   │ decimal(38,2) │
+├───────────┼───────────────┤
+│     10000 │    2194766.34 │
+└───────────┴───────────────┘
+```
+
 ## 2. QueryMux
 
 ```bash
@@ -53,6 +63,13 @@ querymux                          # or pick it from the list
 QueryMux opens the file for each query and closes it right after. If another
 program has it open for writing, the query comes back with DuckDB's
 `Could not set lock on file` error instead of rows.
+
+ANSWER
+```bash
+purchases    revenue
+10000        2194766.34
+1 rows - 84.5 s
+```
 
 ## 3. Python
 
@@ -68,6 +85,10 @@ print(con.execute(
 print(con.execute("SELECT * FROM customers WHERE customer_id = $id", {"id": 7}).fetchall())
 
 con.close()
+```
+ANSWER
+```python
+[(10000, Decimal('2194766.34'))]
 ```
 
 Two conveniences SQLite doesn't have:
