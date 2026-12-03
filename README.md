@@ -1,4 +1,4 @@
-# Andrew Huff - 5303 Advanced OOP
+# Andrew Huff - 5303 Database
 For all things Database!
 
 ## Details
