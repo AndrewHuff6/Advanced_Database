@@ -50,7 +50,7 @@ switchable at runtime (`/reset?delay_ms=`), and is removed for Part E.
 
 ## 4. Results
 
-### Part F: strategy comparison (8 clients, 100 ms artificial delay)
+### Part F
 
 | Strategy | Avg. Latency | p95 Latency | Requests/sec | Hit Rate |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ switchable at runtime (`/reset?delay_ms=`), and is removed for Part E.
 | Redis, 30s TTL | 18.25 ms | 14.33 ms | 438.0 | 99.8% |
 | Redis, 60s TTL | 19.23 ms | 14.80 ms | 415.6 | 99.8% |
 
-### Part C: TTL experiment (10 req/s, one client)
+### Part C
 
 | TTL | Hit rate | DB queries | Requests | Max data age served |
 |---|---|---|---|---|
@@ -68,7 +68,7 @@ switchable at runtime (`/reset?delay_ms=`), and is removed for Part E.
 | Redis, 30s TTL | 99.5% | 2 | 401 | 29.97 s |
 | Redis, 60s TTL | 99.8% | 1 | 401 | 39.39 s |
 
-### Parts A/B: scaling with request count (4 clients)
+### Parts A/B
 
 | Requests | Strategy | Avg | p95 | Cold (1st) | Warm avg | Req/s | Hit rate |
 |---|---|---|---|---|---|---|---|
@@ -79,7 +79,7 @@ switchable at runtime (`/reset?delay_ms=`), and is removed for Part E.
 | 100 | No cache | 2609.67 ms | 3587.07 ms | 2888.6 ms | 2606.85 ms | 1.5 | 0.0% |
 | 100 | Redis, 30s TTL | 103.28 ms | 12.81 ms | 2447.3 ms | 79.60 ms | 38.7 | 96.0% |
 
-### Part E: query complexity (no artificial delay, 8 clients)
+### Part E
 
 | Query | Strategy | Avg | p95 | Req/s | Hit rate | DB queries |
 |---|---|---|---|---|---|---|
@@ -89,13 +89,6 @@ switchable at runtime (`/reset?delay_ms=`), and is removed for Part E.
 | Indexed lookup | No cache | 10.86 ms | 14.60 ms | 736.0 | N/A | 7365 |
 | Indexed lookup | Python dictionary | 10.21 ms | 13.26 ms | 782.4 | 87.2% | 1000 |
 | Indexed lookup | Redis, 30s TTL | 10.42 ms | 14.48 ms | 766.9 | 87.0% | 1000 |
-
-### Optional: cache stampede (50 simultaneous cold requests)
-
-| Variant | Database queries |
-|---|---|
-| cached (no protection) | 40 |
-| cached-locked | 1 |
 
 ### Graphs
 
@@ -188,10 +181,3 @@ configuration. Re-run on your machine, and ideally repeat a few times and report
 10. **Unnecessary Redis:** cheap indexed queries, low reuse (mostly unique requests), a single-process app where a
     dictionary suffices, or data that must always be perfectly fresh.
 
-## 9. Optional extension (not run in this report)
-
-To compare local vs shared caching with multiple workers: `uvicorn main:app --port 8000 --workers 4`, then run
-`python benchmark.py --only 1`. Each worker keeps its own dictionary, so the dictionary strategy should show
-roughly 4x more database queries and a lower hit rate than Redis, which is shared. (`/reset` and `/stats` only
-affect the worker that handles that request, so counts are approximate in this mode; query Redis's
-`INFO commandstats` or add a Redis counter for exact numbers.)
