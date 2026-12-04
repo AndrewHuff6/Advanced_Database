@@ -26,19 +26,6 @@ Every endpoint of the shop API (FastAPI + MongoDB) returns the same JSON envelop
 | `tests/` | 32 automated tests (pytest, in-memory `mongomock`). |
 | `evidence/` | `pytest_output.txt` and `http_examples.md` (real responses). |
 
-## How to run
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-copy .env.example .env                # macOS/Linux: cp .env.example .env
-docker run -d --name mongo-lab -p 27017:27017 mongo:7   # or use your own MongoDB
-python seed_data.py                   # only if you were not given a database
-pytest -v                             # automated tests (no MongoDB needed)
-uvicorn api:app --reload --port 8000
-```
-
 Open <http://localhost:8000/docs> (interactive docs) or <http://localhost:8000/> (browser page).
 
 Try it with `curl` (on Windows PowerShell use `curl.exe`):
@@ -84,11 +71,3 @@ Run the last command twice to see the `409`.
 * **Errors expose nothing internal.** Database errors become a fixed `"Database unavailable"` message and unexpected errors a fixed `"Internal server error"`; tests confirm a fake password and a traceback never reach the client.
 * **Duplicate emails** are checked in code and guarded by a unique index (emails are stored lowercase).
 * **Document structure is unchanged.** `_id` is removed and `Decimal128` prices are converted to strings only when building the response.
-
-## Client-side changes (`index.html`)
-
-Any client that used to treat the response body as a bare array must now read `body.data`. `index.html` was updated to: use `body.data` for the rows, use `body.total_size` and `body.offset` for the "Showing 1-10 of 43" text and the Next/Previous buttons, and show `body.error_response.message` when `error_response` is not null. Any other JavaScript that calls `/api/...` needs the same two changes.
-
-## Testing evidence
-
-`evidence/pytest_output.txt` is the output of `pytest -v` (32 tests passing); the tests cover every row of the assignment's test table plus the 404, 409, 422, 503, and 500 paths. `evidence/http_examples.md` shows representative responses. Both were produced with an in-memory MongoDB (`mongomock`), so the test suite runs without installing MongoDB. Run the `curl` commands above against your real database to confirm the same behaviour.
