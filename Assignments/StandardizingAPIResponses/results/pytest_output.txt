@@ -1,0 +1,47 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /usr/bin/python
+cachedir: .pytest_cache
+rootdir: /home/claude/Standardizing_Api_Responses
+plugins: platformdirs-4.13.0, anyio-4.16.0
+collecting ... collected 32 items
+
+tests/test_api.py::test_retrieve_products_standard_response PASSED       [  3%]
+tests/test_api.py::test_limit_caps_records PASSED                        [  6%]
+tests/test_api.py::test_offset_skips_records PASSED                      [  9%]
+tests/test_api.py::test_search_total_size_reflects_matches PASSED        [ 12%]
+tests/test_api.py::test_search_with_regex_characters_is_literal PASSED   [ 15%]
+tests/test_api.py::test_search_plus_pagination PASSED                    [ 18%]
+tests/test_api.py::test_offset_beyond_end_is_empty_not_error PASSED      [ 21%]
+tests/test_api.py::test_paging_is_deterministic_with_duplicate_names PASSED [ 25%]
+tests/test_api.py::test_retrieve_one_product_is_dict PASSED              [ 28%]
+tests/test_api.py::test_nonexistent_product_404_standard_error PASSED    [ 31%]
+tests/test_api.py::test_invalid_pagination_is_422[limit=0] PASSED        [ 34%]
+tests/test_api.py::test_invalid_pagination_is_422[limit=101] PASSED      [ 37%]
+tests/test_api.py::test_invalid_pagination_is_422[offset=-1] PASSED      [ 40%]
+tests/test_api.py::test_invalid_pagination_is_422[limit=abc] PASSED      [ 43%]
+tests/test_api.py::test_invalid_pagination_is_422[offset=x] PASSED       [ 46%]
+tests/test_api.py::test_non_integer_path_id_is_422 PASSED                [ 50%]
+tests/test_api.py::test_customers_list_and_get PASSED                    [ 53%]
+tests/test_api.py::test_customer_purchases PASSED                        [ 56%]
+tests/test_api.py::test_create_customer_201 PASSED                       [ 59%]
+tests/test_api.py::test_duplicate_email_409 PASSED                       [ 62%]
+tests/test_api.py::test_invalid_customer_body_422[payload0] PASSED       [ 65%]
+tests/test_api.py::test_invalid_customer_body_422[payload1] PASSED       [ 68%]
+tests/test_api.py::test_invalid_customer_body_422[payload2] PASSED       [ 71%]
+tests/test_api.py::test_invalid_customer_body_422[payload3] PASSED       [ 75%]
+tests/test_api.py::test_create_purchase_201 PASSED                       [ 78%]
+tests/test_api.py::test_purchase_unknown_references_404 PASSED           [ 81%]
+tests/test_api.py::test_purchase_invalid_body_422 PASSED                 [ 84%]
+tests/test_api.py::test_unknown_route_and_wrong_method PASSED            [ 87%]
+tests/test_api.py::test_database_down_is_503_without_details PASSED      [ 90%]
+tests/test_api.py::test_unexpected_exception_is_500_without_traceback PASSED [ 93%]
+tests/test_api.py::test_success_builder_shapes PASSED                    [ 96%]
+tests/test_api.py::test_responses_module_is_database_agnostic PASSED     [100%]
+
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.12/dist-packages/fastapi/testclient.py:1
+  /usr/local/lib/python3.12/dist-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 32 passed, 1 warning in 0.28s =========================
