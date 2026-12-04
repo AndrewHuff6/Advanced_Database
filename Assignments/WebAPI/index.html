@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Store: record a purchase</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.6/dist/cdn.min.js"></script>
+<style>
+  [x-cloak] { display: none !important; }
+  :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+  /* one style per role */
+  .btn { border-radius: .375rem; padding: .5rem 1rem; font-weight: 600; min-height: 2.75rem; cursor: pointer; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary { background: #1d4ed8; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #1e3a8a; }
+  .btn-secondary { background: #fff; color: #1e293b; border: 1px solid #475569; }
+  .btn-secondary:hover:not(:disabled) { background: #f1f5f9; }
+  .btn-danger { background: #b91c1c; color: #fff; }
+  .btn-danger:hover:not(:disabled) { background: #7f1d1d; }
+  .field { width: 100%; border: 1px solid #475569; border-radius: .375rem; padding: .5rem; min-height: 2.75rem; background: #fff; color: #0f172a; }
+  .field:disabled { background: #e2e8f0; color: #475569; }
+  .field-invalid { border-color: #b91c1c; border-width: 2px; }
+  .label { display: block; font-weight: 600; margin-bottom: .25rem; color: #0f172a; }
+  .hint { color: #334155; font-size: .875rem; margin-top: .25rem; }
+  .msg { border-radius: .375rem; padding: .5rem .75rem; font-size: .95rem; margin-top: .5rem; }
+  .msg-error { background: #fef2f2; color: #7f1d1d; border: 1px solid #b91c1c; }
+  .msg-ok { background: #f0fdf4; color: #14532d; border: 1px solid #15803d; }
+  .msg-info { background: #f1f5f9; color: #1e293b; border: 1px solid #64748b; }
+  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
+  body { background: #f8fafc; color: #0f172a; }
+</style>
+</head>
+<body x-data="store()" x-init="init()" class="font-sans">
+<main class="mx-auto max-w-3xl p-4">
+  <h1 class="text-2xl font-bold mb-1">Record a purchase</h1>
+  <p class="hint mb-3">Choose a customer, find a product, then place the purchase.</p>
+
+  <!-- announced to screen readers; also shows success messages -->
+  <div role="status" aria-live="polite">
+    <p x-show="notice" x-cloak class="msg msg-ok" x-text="notice"></p>
+  </div>
+
+  <!-- 1. CUSTOMER -->
+  <section class="card" aria-labelledby="h-customer">
+    <h2 id="h-customer" class="text-lg font-semibold mb-2">1. Customer</h2>
+    <label for="customer" class="label">Customer</label>
+    <select id="customer" class="field" x-model.number="customerId" @change="selectCustomer()"
+            :disabled="customersState !== 'ready'">
+      <option value="" x-text="customersState === 'loading' ? 'Loading customers…' : 'Choose a customer'"></option>
+      <template x-for="c in customers" :key="c.id">
+        <option :value="c.id" x-text="c.name + ' · #' + c.id"></option>
+      </template>
+    </select>
+    <p class="hint">Names can repeat, so each customer shows a number (#).</p>
+    <p x-show="customersState === 'error'" x-cloak role="alert" class="msg msg-error">
+      Couldn't load customers: <span x-text="customersError"></span>
+      <button type="button" class="btn btn-secondary ml-2" @click="loadCustomers()">Try again</button>
+    </p>
+
+    <div class="mt-3">
+      <label for="card" class="label">Card</label>
+      <select id="card" class="field" x-model="cardId" :disabled="!customer || customer.cards.length === 0">
+        <option value="" x-text="!customer ? 'Choose a customer first' : (customer.cards.length ? 'Choose a card' : 'This customer has no cards')"></option>
+        <template x-for="c in (customer ? customer.cards : [])" :key="c.id">
+          <option :value="c.id" x-text="'Card ending in ' + c.last4"></option>
+        </template>
+      </select>
+      <p x-show="customer" x-cloak class="hint">
+        <span x-text="customer && customer.email"></span> · <span x-text="customer && customer.state"></span>
+      </p>
+    </div>
+    <p x-show="customerError" x-cloak role="alert" class="msg msg-error" x-text="customerError"></p>
+
+    <details class="mt-4" x-ref="regDetails">
+      <summary class="cursor-pointer font-semibold">Register a new customer</summary>
+      <form class="mt-3 grid gap-3 sm:grid-cols-2" @submit.prevent="register()" novalidate>
+        <div>
+          <label for="r-name" class="label">Full name</label>
+          <input id="r-name" class="field" :class="regErrors.name && 'field-invalid'" x-model="reg.name" autocomplete="name" required
+                 :aria-describedby="regErrors.name ? 'e-name' : null" :aria-invalid="!!regErrors.name">
+          <p id="e-name" x-show="regErrors.name" x-cloak class="msg msg-error" x-text="regErrors.name"></p>
+        </div>
+        <div>
+          <label for="r-email" class="label">Email</label>
+          <input id="r-email" type="email" class="field" :class="regErrors.email && 'field-invalid'" x-model="reg.email" autocomplete="email" required
+                 :aria-describedby="regErrors.email ? 'e-email' : null" :aria-invalid="!!regErrors.email">
+          <p id="e-email" x-show="regErrors.email" x-cloak class="msg msg-error" x-text="regErrors.email"></p>
+        </div>
+        <div>
+          <label for="r-state" class="label">State (2 letters)</label>
+          <input id="r-state" class="field" :class="regErrors.state && 'field-invalid'" x-model="reg.state" maxlength="2" autocomplete="address-level1" required
+                 :aria-describedby="regErrors.state ? 'e-state' : null" :aria-invalid="!!regErrors.state">
+          <p id="e-state" x-show="regErrors.state" x-cloak class="msg msg-error" x-text="regErrors.state"></p>
+        </div>
+        <div>
+          <label for="r-zip" class="label">ZIP code</label>
+          <input id="r-zip" class="field" inputmode="numeric" :class="regErrors.zip_code && 'field-invalid'" x-model="reg.zip_code" autocomplete="postal-code" required
+                 :aria-describedby="regErrors.zip_code ? 'e-zip' : null" :aria-invalid="!!regErrors.zip_code">
+          <p id="e-zip" x-show="regErrors.zip_code" x-cloak class="msg msg-error" x-text="regErrors.zip_code"></p>
+        </div>
+        <div class="sm:col-span-2">
+          <label for="r-card" class="label">Card number (optional)</label>
+          <input id="r-card" class="field" inputmode="numeric" autocomplete="off" :class="regErrors.card_number && 'field-invalid'" x-model="reg.card_number"
+                 :aria-describedby="regErrors.card_number ? 'e-card' : null" :aria-invalid="!!regErrors.card_number">
+          <p id="e-card" x-show="regErrors.card_number" x-cloak class="msg msg-error" x-text="regErrors.card_number"></p>
+        </div>
+        <div class="sm:col-span-2">
+          <button type="submit" class="btn btn-primary" :disabled="registering" x-text="registering ? 'Registering…' : 'Register customer'"></button>
+          <p x-show="regError" x-cloak role="alert" class="msg msg-error" x-text="regError"></p>
+        </div>
+      </form>
+    </details>
+  </section>
+
+  <!-- 2. PRODUCT -->
+  <section class="card" aria-labelledby="h-product">
+    <h2 id="h-product" class="text-lg font-semibold mb-2">2. Product</h2>
+    <label for="q" class="label">Search products</label>
+    <input id="q" type="search" class="field" x-model="q" @input="onSearchInput()" @keydown.escape.prevent="clearSearch()"
+           autocomplete="off" aria-describedby="q-hint">
+    <p id="q-hint" class="hint">Type at least 2 letters. Press Esc to clear.</p>
+    <label class="mt-2 flex items-center gap-2 min-h-11">
+      <input type="checkbox" x-model="whole" @change="search()"> Whole words only
+    </label>
+
+    <div class="grid gap-3 sm:grid-cols-3 mt-2">
+      <div>
+        <label for="minp" class="label">Min price ($)</label>
+        <input id="minp" type="number" min="0" step="0.01" inputmode="decimal" class="field" x-model="minPrice" @input="onSearchInput()">
+      </div>
+      <div>
+        <label for="maxp" class="label">Max price ($)</label>
+        <input id="maxp" type="number" min="0" step="0.01" inputmode="decimal" class="field" x-model="maxPrice" @input="onSearchInput()">
+      </div>
+      <div>
+        <label for="sort" class="label">Sort by</label>
+        <select id="sort" class="field" x-model="sort" @change="search()">
+          <option value="name">Name A–Z</option>
+          <option value="name_desc">Name Z–A</option>
+          <option value="price">Price low to high</option>
+          <option value="price_desc">Price high to low</option>
+        </select>
+      </div>
+    </div>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <button type="button" class="btn btn-secondary" @click="underHundred()">Under $100</button>
+      <button type="button" class="btn btn-secondary" @click="resetFilters()" :disabled="activeFilters.length === 0 && !q">Reset filters</button>
+    </div>
+    <p x-show="activeFilters.length" x-cloak class="hint">Active filters: <strong x-text="activeFilters.join(' · ')"></strong></p>
+    <p x-show="filterMessage" x-cloak role="alert" class="msg msg-error" x-text="filterMessage"></p>
+
+    <div class="mt-3" role="status" aria-live="polite">
+      <p x-show="searchState === 'idle'" x-cloak class="msg msg-info">Type at least 2 letters to search, or set a price filter to browse.</p>
+      <p x-show="searchState === 'loading'" x-cloak class="msg msg-info">Searching…</p>
+      <p x-show="searchState === 'empty'" x-cloak class="msg msg-info">No products match your search.</p>
+      <p x-show="searchState === 'ready' && cache" x-cloak class="hint">
+        Cache: <strong x-text="cacheLabel"></strong>
+        <span x-show="cacheKey && cacheKey !== 'none'">· key <code class="break-all" x-text="cacheKey"></code></span>
+      </p>
+    </div>
+    <p x-show="searchState === 'error'" x-cloak role="alert" class="msg msg-error">Couldn't search: <span x-text="searchError"></span></p>
+
+    <ul class="mt-2 divide-y divide-slate-300 border border-slate-300 rounded bg-white" x-show="products.length" x-cloak>
+      <template x-for="p in products" :key="p.id">
+        <li>
+          <button type="button" class="w-full text-left px-3 py-3 flex justify-between gap-3 hover:bg-slate-100"
+                  :class="productId === p.id && 'bg-blue-100 font-semibold'" :aria-pressed="productId === p.id" @click="selectProduct(p)">
+            <span x-text="p.name" class="break-words min-w-0"></span>
+            <span x-text="fmt(toCents(p.price))" class="tabular-nums"></span>
+          </button>
+        </li>
+      </template>
+    </ul>
+    <p x-show="products.length === 20" x-cloak class="hint">Showing the first 20 matches. Narrow your search to see others.</p>
+
+    <div x-show="productId" x-cloak class="mt-3 msg msg-info" role="status" aria-live="polite">
+      <template x-if="productState === 'loading'"><span>Loading product…</span></template>
+      <template x-if="productState === 'error'"><span role="alert">Couldn't load the product: <span x-text="productError"></span></span></template>
+      <template x-if="productState === 'ready'">
+        <span><strong x-text="product.name"></strong> · <span x-text="fmt(toCents(product.price))"></span>
+        · bought <span x-text="product.purchase_count"></span> time(s)</span>
+      </template>
+    </div>
+  </section>
+
+  <!-- 3. PURCHASE -->
+  <section class="card" aria-labelledby="h-purchase">
+    <h2 id="h-purchase" class="text-lg font-semibold mb-2">3. Purchase</h2>
+    <div class="max-w-xs">
+      <label for="qty" class="label">Quantity (1–10)</label>
+      <input id="qty" type="number" min="1" max="10" step="1" inputmode="numeric" class="field" x-model.number="quantity"
+             :class="!quantityOk && 'field-invalid'" :aria-invalid="!quantityOk">
+      <p x-show="!quantityOk" x-cloak class="msg msg-error">Quantity must be a whole number from 1 to 10.</p>
+    </div>
+    <div class="mt-3 msg msg-info" role="status" aria-live="polite">
+      <p class="font-semibold">Order summary</p>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt>Customer</dt><dd x-text="customer ? customer.name + ' (#' + customer.id + ')' : 'Not chosen yet'"></dd>
+        <dt>Card</dt><dd x-text="selectedCard ? 'Ending in ' + selectedCard.last4 : 'Not chosen yet'"></dd>
+        <dt>Product</dt><dd x-text="product ? product.name : 'Not chosen yet'"></dd>
+        <dt>Quantity</dt><dd x-text="quantityOk ? quantity : '—'"></dd>
+        <dt>Estimated total</dt><dd class="font-semibold tabular-nums" x-text="estimate === null ? '—' : fmt(estimate)"></dd>
+      </dl>
+      <p class="hint">The final total is calculated by the server.</p>
+    </div>
+    <div class="mt-3">
+      <button type="button" class="btn btn-primary" :disabled="!canPlace" @click="placePurchase()"
+              x-text="placing ? 'Placing purchase…' : 'Place purchase'"></button>
+      <span x-show="!canPlace && !placing" x-cloak class="hint ml-2" x-text="whyDisabled"></span>
+    </div>
+    <p x-show="purchaseError" x-cloak role="alert" class="msg msg-error" x-text="purchaseError"></p>
+
+    <div x-show="receipt" x-cloak x-ref="receipt" tabindex="-1" class="mt-3 msg msg-ok" role="status" aria-live="polite">
+      <p class="font-semibold">Receipt #<span x-text="receipt && receipt.purchase_id"></span></p>
+      <p><span x-text="receipt && receipt.customer.name"></span> bought <span x-text="receipt && receipt.quantity"></span> ×
+         <span x-text="receipt && receipt.product.name"></span> on the card ending in <span x-text="receipt && receipt.card_last4"></span>.</p>
+      <p>Charged: <strong class="tabular-nums" x-text="receipt && fmt(toCents(receipt.total))"></strong>
+         (<span x-text="receipt && fmt(toCents(receipt.unit_price))"></span> each)</p>
+    </div>
+  </section>
+
+  <!-- 4. HISTORY -->
+  <section class="card" aria-labelledby="h-history">
+    <h2 id="h-history" class="text-lg font-semibold mb-2">4. Recent purchases</h2>
+    <p x-show="historyState === 'idle'" x-cloak class="msg msg-info">Choose a customer to see their history.</p>
+    <p x-show="historyState === 'loading'" x-cloak class="msg msg-info" role="status">Loading purchases…</p>
+    <p x-show="historyState === 'empty'" x-cloak class="msg msg-info">No purchases yet.</p>
+    <p x-show="historyState === 'error'" x-cloak role="alert" class="msg msg-error">Couldn't load purchases: <span x-text="historyError"></span></p>
+    <table x-show="historyState === 'ready'" x-cloak class="w-full text-sm">
+      <caption class="sr-only">The customer's 10 most recent purchases</caption>
+      <thead><tr class="text-left border-b border-slate-400">
+        <th scope="col" class="py-1 pr-2">Date</th><th scope="col" class="py-1 pr-2">Product</th>
+        <th scope="col" class="py-1 pr-2 text-right">Qty</th><th scope="col" class="py-1 text-right">Total</th>
+      </tr></thead>
+      <tbody>
+        <template x-for="h in history" :key="h.id">
+          <tr class="border-b border-slate-200 align-top">
+            <td class="py-1 pr-2" x-text="fmtDate(h.purchased_at)"></td>
+            <td class="py-1 pr-2 break-words" x-text="h.product_name"></td>
+            <td class="py-1 pr-2 text-right tabular-nums" x-text="h.quantity"></td>
+            <td class="py-1 text-right tabular-nums" x-text="h.total === null ? '—' : fmt(toCents(h.total))"></td>
+          </tr>
+        </template>
+      </tbody>
+      <tfoot><tr class="font-semibold">
+        <td colspan="3" class="pt-2 text-right">Total of the purchases listed</td>
+        <td class="pt-2 text-right tabular-nums" x-text="fmt(historyTotal)"></td>
+      </tr></tfoot>
+    </table>
+  </section>
+
+  <!-- DEVELOPER TOOL (separate from the shop flow) -->
+  <details class="card border-dashed">
+    <summary class="cursor-pointer font-semibold">Developer tools (not part of the shop flow)</summary>
+    <form class="mt-3" @submit.prevent="changePrice()">
+      <p class="hint mb-2">Changes the selected product's price and refreshes cached searches.</p>
+      <label for="devprice" class="label">New price for <span x-text="product ? product.name : '(choose a product first)'"></span></label>
+      <div class="flex flex-wrap gap-2">
+        <input id="devprice" inputmode="decimal" class="field max-w-48" x-model="devPrice" placeholder="e.g. 19.99">
+        <button type="submit" class="btn btn-danger" :disabled="!product || devBusy" x-text="devBusy ? 'Changing…' : 'Change price'"></button>
+      </div>
+      <p x-show="devError" x-cloak role="alert" class="msg msg-error" x-text="devError"></p>
+    </form>
+    <label class="mt-3 flex items-center gap-2 min-h-11">
+      <input type="checkbox" x-model="slow"> Simulate a slow network (random 0–2 s delay)
+    </label>
+  </details>
+</main>
+
+<script>
+function store() {
+  const LABELS = { name: 'Name', email: 'Email', state: 'State', zip_code: 'ZIP code', card_number: 'Card number', price: 'Price', quantity: 'Quantity' };
+  const WHY = { missing: 'is required', string_too_short: 'is too short', string_too_long: 'is too long',
+                string_pattern_mismatch: 'has the wrong format', decimal_parsing: 'is not a valid amount',
+                greater_than: 'must be more than zero', less_than_equal: 'is too large' };
+  return {
+    customers: [], customersState: 'idle', customersError: '', customerId: '', customer: null, customerError: '', cardId: '', custSeq: 0,
+    history: [], historyState: 'idle', historyError: '',
+    q: '', whole: false, minPrice: '', maxPrice: '', sort: 'name', products: [], searchState: 'idle', searchError: '',
+    cache: '', cacheKey: '', filterMessage: '', searchSeq: 0, timer: null, controller: null,
+    productId: null, product: null, productState: 'idle', productError: '',
+    quantity: 1, placing: false, receipt: null, purchaseError: '',
+    reg: { name: '', email: '', state: '', zip_code: '', card_number: '' }, regErrors: {}, regError: '', registering: false,
+    devPrice: '', devBusy: false, devError: '', slow: false, notice: '', noticeTimer: null,
+
+    init() { this.loadCustomers(); },
+
+    // ---- money (integer cents: never floats) ----
+    toCents(s) { const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(s)); return m ? Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0')) : 0; },
+    fmt(c) { const d = Math.floor(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); return '$' + d + '.' + String(c % 100).padStart(2, '0'); },
+    fmtDate(iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'; },
+
+    // ---- fetch wrapper: readable errors, optional slow mode ----
+    async api(path, opts = {}) {
+      if (this.slow) await new Promise(r => setTimeout(r, Math.random() * 2000));
+      let res;
+      try { res = await fetch(path, opts); }
+      catch (e) {
+        if (e.name === 'AbortError') throw e;
+        throw { message: "the server can't be reached. Check that it is running, then try again." };
+      }
+      let data = null;
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) throw { status: res.status, data, message: this.friendly(res.status, data) };
+      return { data, headers: res.headers };
+    },
+    friendly(status, data) {
+      const d = data && data.detail;
+      if (typeof d === 'string') return d;
+      if (status === 422) return 'some values were not accepted. Please check them and try again.';
+      if (status >= 500) return 'the server had a problem. Please try again in a moment.';
+      return 'something went wrong (code ' + status + ').';
+    },
+    fieldErrors(err) {
+      const out = {};
+      const list = err.data && Array.isArray(err.data.detail) ? err.data.detail : [];
+      for (const e of list) {
+        const f = e.loc[e.loc.length - 1];
+        if (!out[f]) out[f] = (LABELS[f] || f) + ' ' + (WHY[e.type] || 'is not valid') + '.';
+      }
+      return out;
+    },
+    flash(msg) { this.notice = msg; clearTimeout(this.noticeTimer); this.noticeTimer = setTimeout(() => this.notice = '', 8000); },
+
+    // ---- customers ----
+    async loadCustomers() {
+      this.customersState = 'loading'; this.customersError = '';
+      try { this.customers = (await this.api('/api/customers')).data; this.customersState = 'ready'; }
+      catch (e) { this.customersState = 'error'; this.customersError = e.message; }
+    },
+    async selectCustomer() {
+      const seq = ++this.custSeq;
+      this.customer = null; this.cardId = ''; this.customerError = ''; this.receipt = null; this.purchaseError = '';
+      this.history = []; this.historyState = this.customerId ? 'loading' : 'idle';
+      if (!this.customerId) return;
+      const id = this.customerId;
+      try {
+        const c = (await this.api('/api/customers/' + id)).data;
+        if (seq !== this.custSeq) return;
+        this.customer = c;
+        if (c.cards.length === 1) this.cardId = c.cards[0].id;
+      } catch (e) { if (seq === this.custSeq) this.customerError = "Couldn't load this customer: " + e.message; }
+      await this.loadHistory(id, seq);
+    },
+    async loadHistory(id, seq = this.custSeq) {
+      try {
+        const h = (await this.api('/api/customers/' + id + '/purchases')).data;
+        if (seq !== this.custSeq) return;
+        this.history = h; this.historyState = h.length ? 'ready' : 'empty';
+      } catch (e) { if (seq === this.custSeq) { this.historyState = 'error'; this.historyError = e.message; } }
+    },
+    get historyTotal() { return this.history.reduce((s, h) => s + (h.total === null ? 0 : this.toCents(h.total)), 0); },
+
+    async register() {
+      this.regErrors = {}; this.regError = ''; this.registering = true;
+      try {
+        const body = { ...this.reg, card_number: this.reg.card_number.replace(/[ -]/g, '') || null };
+        const c = (await this.api('/api/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).data;
+        this.customers.push(c);
+        this.customers.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+        this.customerId = c.id; await this.selectCustomer();
+        this.reg = { name: '', email: '', state: '', zip_code: '', card_number: '' };
+        this.$refs.regDetails.open = false;
+        this.flash('Registered ' + c.name + ' and selected them.');
+      } catch (e) {
+        if (e.status === 409) this.regErrors = { email: e.message };
+        else if (e.status === 422) { this.regErrors = this.fieldErrors(e); this.regError = 'Please fix the highlighted fields. Your answers were kept.'; }
+        else this.regError = "Couldn't register the customer: " + e.message;
+      } finally { this.registering = false; }
+    },
+
+    // ---- product search ----
+    get activeFilters() {
+      const f = [];
+      if (this.whole && this.q) f.push('whole words');
+      if (this.minPrice !== '') f.push('min $' + this.minPrice);
+      if (this.maxPrice !== '') f.push('max $' + this.maxPrice);
+      if (this.sort !== 'name') f.push('sorted ' + this.sort.replace('_', ' '));
+      return f;
+    },
+    get cacheLabel() {
+      return { HIT: '✓ HIT (served from Redis)', MISS: '✗ MISS (read from MongoDB, now cached)', OFF: '⚠ OFF (Redis unavailable; read from MongoDB)' }[this.cache] || this.cache;
+    },
+    onSearchInput() { clearTimeout(this.timer); this.timer = setTimeout(() => this.search(), 300); },
+    clearSearch() { this.q = ''; this.search(); },
+    underHundred() { this.maxPrice = '100'; this.search(); },
+    resetFilters() { this.q = ''; this.whole = false; this.minPrice = ''; this.maxPrice = ''; this.sort = 'name'; this.search(); },
+    async search() {
+      clearTimeout(this.timer);
+      const seq = ++this.searchSeq;
+      if (this.controller) this.controller.abort();
+      this.filterMessage = '';
+      const q = this.q.trim();
+      if (this.minPrice !== '' && this.maxPrice !== '' && Number(this.minPrice) > Number(this.maxPrice)) {
+        this.filterMessage = 'The minimum price is higher than the maximum price. Fix one of them to search.';
+        this.products = []; this.searchState = 'idle'; return;   // no request is sent
+      }
+      if (q.length < 2 && this.minPrice === '' && this.maxPrice === '') { this.products = []; this.searchState = 'idle'; this.cache = ''; return; }
+      if (q.length === 1) { this.searchState = 'idle'; return; }
+      this.searchState = 'loading'; this.controller = new AbortController();
+      const p = new URLSearchParams({ sort: this.sort, limit: 20 });
+      if (q) { p.set('q', q); if (this.whole) p.set('whole', 'true'); }
+      if (this.minPrice !== '') p.set('min_price', this.minPrice);
+      if (this.maxPrice !== '') p.set('max_price', this.maxPrice);
+      try {
+        const r = await this.api('/api/products?' + p, { signal: this.controller.signal });
+        if (seq !== this.searchSeq) return;                       // an older answer must never win
+        this.products = r.data; this.cache = r.headers.get('X-Cache') || '';
+        this.cacheKey = r.headers.get('X-Cache-Key') || '';
+        this.searchState = r.data.length ? 'ready' : 'empty';
+        if (!r.data.length) this.cache = '';
+      } catch (e) {
+        if (e.name === 'AbortError' || seq !== this.searchSeq) return;
+        this.searchState = 'error'; this.searchError = e.message;
+      }
+    },
+    async selectProduct(p) {
+      this.productId = p.id; this.product = null; this.productState = 'loading'; this.receipt = null; this.purchaseError = '';
+      try { const d = (await this.api('/api/products/' + p.id)).data; if (this.productId === p.id) { this.product = d; this.productState = 'ready'; } }
+      catch (e) { if (this.productId === p.id) { this.productState = 'error'; this.productError = e.message; } }
+    },
+
+    // ---- purchase ----
+    get selectedCard() { return this.customer ? this.customer.cards.find(c => c.id === this.cardId) : null; },
+    get quantityOk() { return Number.isInteger(this.quantity) && this.quantity >= 1 && this.quantity <= 10; },
+    get estimate() { return this.product && this.quantityOk ? this.toCents(this.product.price) * this.quantity : null; },
+    get canPlace() { return !!(this.customer && this.cardId && this.product && this.quantityOk && !this.placing); },
+    get whyDisabled() {
+      if (!this.customer) return 'Choose a customer first.';
+      if (!this.cardId) return 'Choose a card.';
+      if (!this.product) return 'Choose a product.';
+      return !this.quantityOk ? 'Fix the quantity.' : '';
+    },
+    async placePurchase() {
+      this.placing = true; this.purchaseError = ''; this.receipt = null;
+      try {
+        const body = { customer_id: this.customer.id, product_id: this.product.id, card_id: this.cardId, quantity: this.quantity };
+        this.receipt = (await this.api('/api/purchases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).data;
+        this.flash('Purchase recorded. The server charged ' + this.fmt(this.toCents(this.receipt.total)) + '.');
+        await Promise.all([this.loadHistory(this.customer.id), this.selectProductQuiet()]);
+        this.$nextTick(() => this.$refs.receipt.focus());   // keyboard users land on the result
+      } catch (e) { this.purchaseError = "The purchase was not recorded: " + e.message; }
+      finally { this.placing = false; }
+    },
+    async selectProductQuiet() { try { this.product = (await this.api('/api/products/' + this.product.id)).data; } catch (e) {} },
+
+    // ---- developer tool ----
+    async changePrice() {
+      this.devBusy = true; this.devError = '';
+      try {
+        const p = (await this.api('/api/products/' + this.product.id + '/price', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ price: this.devPrice.trim() }) })).data;
+        this.product = { ...this.product, price: p.price }; this.devPrice = '';
+        this.flash('Price changed to ' + this.fmt(this.toCents(p.price)) + '. Cached searches were refreshed.');
+        await this.search();
+      } catch (e) { this.devError = e.status === 422 ? Object.values(this.fieldErrors(e))[0] || e.message : "Couldn't change the price: " + e.message; }
+      finally { this.devBusy = false; }
+    },
+  };
+}
+</script>
+</body>
+</html>

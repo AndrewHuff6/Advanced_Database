@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pymongo
+redis
+python-dotenv
+pytest
+httpx
+mongomock
+fakeredis
