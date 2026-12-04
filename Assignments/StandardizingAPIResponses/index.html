@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product browser</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border-bottom: 1px solid #8884; padding: .4rem; text-align: left; }
+  #status { min-height: 1.5rem; } .err { color: #c0392b; }
+</style>
+</head>
+<body>
+<h1>Products</h1>
+<label for="q">Search</label>
+<input id="q" type="search" placeholder="e.g. lamp">
+<label for="limit">Per page</label>
+<select id="limit"><option>5</option><option selected>10</option><option>25</option></select>
+<button id="go">Search</button>
+<p id="status" role="status" aria-live="polite"></p>
+<table><thead><tr><th>ID</th><th>Name</th><th>Price</th></tr></thead><tbody id="rows"></tbody></table>
+<button id="prev">Previous</button> <button id="next">Next</button>
+
+<script>
+// The API now wraps every result in an envelope, so the client reads body.data
+// (the list of products) instead of treating the whole response as an array.
+let offset = 0, totalSize = 0;
+const $ = id => document.getElementById(id);
+
+async function load() {
+  const limit = Number($("limit").value);
+  const params = new URLSearchParams({ q: $("q").value, limit, offset });
+  const res = await fetch("/api/products?" + params);
+  const body = await res.json();
+  const status = $("status");
+  if (body.error_response) {                       // standardized errors too
+    status.className = "err";
+    status.textContent = body.response_code + ": " + body.error_response.message;
+    return;
+  }
+  status.className = "";
+  totalSize = body.total_size;
+  const first = body.size ? body.offset + 1 : 0;
+  status.textContent = `Showing ${first}-${body.offset + body.size} of ${body.total_size}`;
+  $("rows").replaceChildren(...body.data.map(p => {
+    const tr = document.createElement("tr");
+    [p.id, p.name, "$" + p.price].forEach(v => {
+      const td = document.createElement("td"); td.textContent = v; tr.append(td);
+    });
+    return tr;
+  }));
+  $("prev").disabled = offset === 0;
+  $("next").disabled = offset + body.size >= body.total_size;
+}
+$("go").onclick = () => { offset = 0; load(); };
+$("prev").onclick = () => { offset = Math.max(0, offset - Number($("limit").value)); load(); };
+$("next").onclick = () => { offset += Number($("limit").value); load(); };
+load();
+</script>
+</body>
+</html>
